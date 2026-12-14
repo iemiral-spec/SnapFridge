@@ -1,11 +1,13 @@
-# Render Blueprint taslağı (WBS-6.2, Umut). Henüz denenmedi: ilk deploy'da kontrol edilmeli.
+# Render Blueprint: arkadaşlarla paylaşmak için tek link.
+# Tek web servisi (Dockerfile: arayüz + API birlikte) + ücretsiz PostgreSQL.
+# Not: Render ücretsiz PostgreSQL oluşturulduktan ~30 gün sonra sona erer.
 services:
   - type: web
-    name: snapfridge-api
-    runtime: python
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    name: snapfridge
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -16,22 +18,7 @@ services:
       - key: VISION_PROVIDER
         value: gemini
       - key: GEMINI_API_KEY
-        sync: false  # Render panelinden girilir, ASLA commit etmeyin
-      - key: CORS_ORIGINS
-        sync: false  # frontend adresi, Render panelinden girilir
-  - type: web
-    name: snapfridge-web
-    runtime: static
-    rootDir: frontend
-    buildCommand: npm ci && npm run build
-    staticPublishPath: dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_URL
-        sync: false  # backend adresi, ör. https://snapfridge-api.onrender.com
+        sync: false  # Render kurulum ekranında girilir, ASLA commit etmeyin
 
 databases:
   - name: snapfridge-db
