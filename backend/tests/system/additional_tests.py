@@ -45,7 +45,7 @@ def security():
     # SEC-04 uploaded photo is not stored: count files under backend/ and rows before/after
     backend = Path("/tmp/ts/fork/backend")
     before = {p for p in backend.rglob("*") if p.is_file()}
-    payload = os.urandom(200_000)
+    payload = b"\xff\xd8\xff" + os.urandom(200_000)
     r = c.post("/api/recognize", headers=h, files={"photo": ("fridge.jpg", payload, "image/jpeg")})
     after = {p for p in backend.rglob("*") if p.is_file()}
     new = [str(p) for p in after - before if "__pycache__" not in str(p)]

@@ -94,7 +94,28 @@ ALIASES: dict[str, str] = {
     # Otlar
     "coriander leaves": "coriander", "cilantro": "coriander", "fresh coriander": "coriander",
     "basil leaves": "basil", "fresh basil": "basil", "mint leaves": "mint", "fresh mint": "mint",
+    "chopped parsley": "parsley", "freshly chopped parsley": "parsley", "cilantro leaves": "coriander",
+    "dried mint": "mint",
     "flat leaf parsley": "parsley", "fresh parsley": "parsley", "ground ginger": "ginger",
+    # Baharat ve pişirme malzemesi: aynı şeyin farklı yazımları
+    "ground cumin": "cumin", "cumin seeds": "cumin", "bay leaves": "bay leaf",
+    "ground cinnamon": "cinnamon", "cinnamon stick": "cinnamon", "ground nutmeg": "nutmeg",
+    "dried oregano": "oregano", "fresh thyme": "thyme", "dried thyme": "thyme",
+    "chilli powder": "chili powder", "red chilli powder": "chili powder", "hot chilli powder": "chili powder",
+    "chilli flakes": "red pepper flakes", "red chilli flakes": "red pepper flakes", "pul biber": "red pepper flakes",
+    "smoked paprika": "paprika", "sweet smoked paprika": "paprika", "ground turmeric": "turmeric",
+    "turmeric powder": "turmeric", "ground cardomom": "cardamom", "ground allspice": "allspice",
+    "ground clove": "cloves", "vanilla": "vanilla extract", "powdered sugar": "icing sugar",
+    "corn flour": "cornstarch", "instant yeast": "yeast", "fast action yeast": "yeast",
+    "chicken stock cube": "chicken stock", "vegetable stock cube": "vegetable stock",
+    "desiccated coconut": "coconut", "coconut flakes": "coconut", "tahini paste": "tahini",
+    "ground almonds": "almonds", "flaked almonds": "almonds",
+    # Diğer yazımlar
+    "chopped onion": "onion", "diced tomatoes": "tomato", "red potatoes": "potato", "russet potato": "potato",
+    "small potatoes": "potato", "natural yoghurt": "yogurt", "raw tiger prawns": "shrimp", "paella rice": "rice",
+    "sushi rice": "rice", "wheat flour": "flour", "crusty bread": "bread", "fish fillet": "fish",
+    "birds-eye chillies": "chili pepper", "mozzarella balls": "mozzarella", "garlic bulb": "garlic",
+    "vermicelli pasta": "pasta", "peanut oil": "vegetable oil", "braeburn apples": "apple", "corn on the cob": "corn",
 }
 
 _KNOWN = set(COMMON_INGREDIENTS) | PANTRY_STAPLES

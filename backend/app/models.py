@@ -4,7 +4,7 @@ users ─< favorites >─ recipes ─< recipe_ingredients >─ ingredients
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -42,6 +42,20 @@ class Recipe(Base):
     ingredients: Mapped[list["RecipeIngredient"]] = relationship(
         back_populates="recipe", cascade="all, delete-orphan", lazy="selectin"
     )
+    translation: Mapped["RecipeTranslation | None"] = relationship(cascade="all, delete-orphan", lazy="joined")
+
+    @property
+    def display_title(self) -> str:
+        return self.translation.title if self.translation else self.title
+
+
+class RecipeTranslation(Base):
+    """Tarifin Türkçesi. Ayrı tablo: canlı veritabanında create_all ile kendiliğinden oluşur, ALTER gerekmez."""
+    __tablename__ = "recipe_translations"
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"), primary_key=True)
+    title: Mapped[str] = mapped_column(String(255))
+    instructions: Mapped[str] = mapped_column(Text)
+    measures: Mapped[list[str]] = mapped_column(JSON)  # recipe.ingredients ile aynı sırada
 
 
 class RecipeIngredient(Base):
@@ -66,3 +80,11 @@ class Favorite(Base):
     recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     recipe: Mapped[Recipe] = relationship(lazy="joined")
+
+
+class AiCall(Base):
+    """Yapay zekâ çağrısı kaydı: günlük kullanıcı sınırı için. Fotoğraf ya da sonuç saklanmaz."""
+    __tablename__ = "ai_calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

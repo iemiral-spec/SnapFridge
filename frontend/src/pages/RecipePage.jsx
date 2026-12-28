@@ -1,18 +1,20 @@
-// Tarif detayı + favori. Sahibi: Ahmet İlker (arayüz), Umut (favoriler, WBS-5.2).
+// Tarif detayı + favori + pişirme modu. Sahibi: Ahmet İlker (arayüz), Umut (favoriler, WBS-5.2).
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
-import { tr } from "../labels.js";
+import CookMode from "../components/CookMode.jsx";
+import RecipePhoto from "../components/RecipePhoto.jsx";
+import { STAPLES, tr } from "../labels.js";
 import { loadSelection } from "../selection.js";
 
-const STAPLES = new Set(["salt", "water", "black pepper", "oil", "vegetable oil"]);
-
 // Tarif metnini adımlara böler (veri setinde adımlar satır satır ya da "STEP 1" diye yazılı).
-function steps(text) {
-  return text
-    .split(/\r?\n|(?=STEP \d+)/i)
+function toSteps(text) {
+  const clean = (parts) => parts
     .map((s) => s.replace(/^\s*(step\s*\d+[:.)]?|\d+[.)])\s*/i, "").trim())
-    .filter((s) => s.length > 2);
+    .filter((s) => s.length > 2 && !/^step\s*\d*$/i.test(s));
+  const lines = clean(text.split(/\r?\n|(?=STEP \d+)/i));
+  // Tek paragraf yazılmış tarifler cümlelere bölünür.
+  return lines.length > 1 ? lines : clean(text.replace(/([.!?])\s+(?=[A-ZÇĞİÖŞÜ])/g, "$1\n").split("\n"));
 }
 
 export default function RecipePage() {
@@ -21,6 +23,8 @@ export default function RecipePage() {
   const [recipe, setRecipe] = useState(null);
   const [isFav, setIsFav] = useState(false);
   const [error, setError] = useState("");
+  const [translating, setTranslating] = useState(false);
+  const [cooking, setCooking] = useState(false);
   const have = new Set(loadSelection());
 
   useEffect(() => {
@@ -29,59 +33,78 @@ export default function RecipePage() {
   }, [id]);
 
   const toggleFav = async () => {
+    setError("");
     try {
       isFav ? await api.removeFavorite(id) : await api.addFavorite(id);
       setIsFav(!isFav);
     } catch (e) { setError(e.message); }
   };
 
-  if (error) return <p className="text-red-600">{error}</p>;
-  if (!recipe) return <p className="text-slate-500">Yükleniyor…</p>;
-  return (
-    <article className="bg-white rounded-2xl shadow-sm overflow-hidden">
-      {recipe.image_url && <img src={recipe.image_url} alt="" className="w-full h-56 sm:h-72 object-cover" />}
-      <div className="p-5 space-y-5">
-        <button onClick={() => navigate(-1)} className="text-emerald-700 text-sm">← Geri</button>
-        <div className="flex items-start gap-3">
-          <h1 className="text-2xl font-bold flex-1 leading-tight">{recipe.title}</h1>
-          <button onClick={toggleFav} className={`border rounded-xl px-3 py-1.5 text-sm whitespace-nowrap ${isFav ? "bg-amber-50 border-amber-300" : ""}`}>
-            {isFav ? "★ Favoride" : "☆ Favorile"}
-          </button>
-        </div>
+  const translate = async () => {
+    setError(""); setTranslating(true);
+    try { setRecipe(await api.translate(id)); } catch (e) { setError(e.message); } finally { setTranslating(false); }
+  };
 
-        <section>
-          <h2 className="font-semibold mb-2">Malzemeler</h2>
-          <ul className="divide-y">
-            {recipe.ingredients.map((i) => {
+  const alert = error && <p role="alert" className="notice bg-tomato-light text-tomato-dark">{error}</p>;
+  if (!recipe) return alert || <p role="status" className="text-ink-soft">Tarif açılıyor…</p>;
+
+  const steps = toSteps(recipe.instructions);
+  return (
+    <article className="space-y-6">
+      <button onClick={() => navigate(-1)} className="font-medium text-ink-soft hover:text-ink">← Geri</button>
+      <header className="grid overflow-hidden rounded-[2rem] bg-enamel md:grid-cols-2">
+        <RecipePhoto recipe={recipe} className="h-64 w-full sm:h-80 md:h-full md:max-h-[26rem]" />
+        <div className="space-y-5 p-6 sm:p-10 md:self-center">
+          <h1 className="text-4xl font-extrabold leading-[1.05] sm:text-5xl">{recipe.title}</h1>
+          <div className="flex flex-wrap gap-3">
+            {steps.length > 0 && <button onClick={() => setCooking(true)} className="btn-primary">Pişirmeye başla</button>}
+            <button onClick={toggleFav} aria-pressed={isFav} className={isFav ? "btn bg-lamp text-ink" : "btn-quiet"}>{isFav ? "★ Favoride" : "☆ Favorile"}</button>
+            {recipe.can_translate && (
+              <button onClick={translate} disabled={translating} className="btn-quiet">{translating ? "Çevriliyor…" : "Türkçeye çevir"}</button>
+            )}
+          </div>
+          {alert}
+        </div>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[23rem_1fr] lg:items-start">
+        <section className="panel">
+          <h2 className="mb-3 text-2xl">Malzemeler</h2>
+          <ul>
+            {recipe.ingredients.map((i, n) => {
               const ok = have.has(i.name) || STAPLES.has(i.name);
+              const name = tr(i.name);
               return (
-                <li key={i.name} className="flex items-center gap-3 py-2">
-                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${ok ? "bg-emerald-100 text-emerald-700" : "bg-red-50 text-red-500"}`}>{ok ? "✓" : "✗"}</span>
-                  <span className="flex-1">
-                    {tr(i.name) !== i.name ? tr(i.name) : i.label || i.name}
-                    {i.label && tr(i.name) !== i.name && <span className="text-slate-400 text-sm"> ({i.label})</span>}
+                <li key={n} className="flex items-baseline gap-3 border-b border-glass/50 py-2.5 last:border-0">
+                  <span className={`w-4 shrink-0 font-bold ${ok ? "text-herb" : "text-tomato"}`}>
+                    <span aria-hidden="true">{ok ? "✓" : "✗"}</span><span className="sr-only">{ok ? "Var:" : "Eksik:"}</span>
                   </span>
-                  <span className="text-sm text-slate-500 text-right">{i.measure}</span>
+                  <span className="flex-1 font-medium">
+                    {name !== i.name ? name : i.label || i.name}
+                    {i.label && name !== i.name && <span className="block text-sm font-normal text-ink-soft">{i.label}</span>}
+                  </span>
+                  <span className="max-w-[45%] text-right text-sm text-ink-soft">{i.measure}</span>
                 </li>
               );
             })}
           </ul>
         </section>
 
-        <section>
-          <h2 className="font-semibold mb-2">Yapılışı</h2>
-          <ol className="space-y-3">
-            {steps(recipe.instructions).map((s, n) => (
-              <li key={n} className="flex gap-3">
-                <span className="w-6 h-6 shrink-0 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center mt-0.5">{n + 1}</span>
-                <p className="leading-relaxed">{s}</p>
+        <section className="panel">
+          <h2 className="mb-4 text-2xl">Yapılışı</h2>
+          {steps.length === 0 && <p className="text-ink-soft">Bu tarif için yapılış yazılmamış.</p>}
+          <ol className="space-y-5">
+            {steps.map((s, n) => (
+              <li key={n} className="flex gap-4">
+                <span className="w-7 shrink-0 font-display text-2xl font-extrabold leading-7 text-tomato">{n + 1}</span>
+                <p className="max-w-prose leading-7">{s}</p>
               </li>
             ))}
           </ol>
+          {recipe.source === "themealdb" && <p className="mt-6 text-sm text-ink-soft">Kaynak: TheMealDB (themealdb.com)</p>}
         </section>
-
-        {recipe.source === "themealdb" && <p className="text-xs text-slate-400">Kaynak: TheMealDB (themealdb.com)</p>}
       </div>
+      {cooking && <CookMode title={recipe.title} steps={steps} onClose={() => setCooking(false)} />}
     </article>
   );
 }

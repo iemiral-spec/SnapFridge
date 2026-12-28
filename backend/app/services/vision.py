@@ -70,8 +70,12 @@ def parse_response(text: str, allowed: list[str] = COMMON_INGREDIENTS) -> dict[s
 class VisionProvider:
     is_demo = False
 
+    def ask(self, prompt: str, schema: dict, image: bytes | None = None, content_type: str = "") -> str:
+        """Tek yapay zekâ çağrısı; şemaya uyan JSON metni döner. Hata olursa VisionError."""
+        raise VisionError("Yapay zekâ sağlayıcısı ayarlanmamış.")
+
     def recognize(self, image: bytes, content_type: str) -> dict[str, list[str]]:
-        raise NotImplementedError
+        return parse_response(self.ask(build_prompt(), response_schema(), image, content_type))
 
 
 class MockVisionProvider(VisionProvider):
@@ -105,27 +109,24 @@ class ClaudeVisionProvider(VisionProvider):
             raise VisionError("Yapay zekâ anahtarı (ANTHROPIC_API_KEY) ayarlanmamış.")
         self.client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=0)
 
-    def recognize(self, image: bytes, content_type: str) -> dict[str, list[str]]:
+    def ask(self, prompt: str, schema: dict, image: bytes | None = None, content_type: str = "") -> str:
+        content = [{"type": "text", "text": prompt}]
+        if image is not None:
+            content.insert(0, {"type": "image", "source": {
+                "type": "base64",
+                "media_type": content_type,
+                "data": base64.standard_b64encode(image).decode(),
+            }})
         try:
             response = self.client.beta.messages.create(
                 model=self.model,
-                max_tokens=4000,
-                # Basit bir sınıflandırma: düşük efor hızlı cevap verir.
-                output_config={"effort": "low", "format": {"type": "json_schema", "schema": response_schema()}},
+                max_tokens=8000,
+                # Basit işler (sınıflandırma, çeviri): düşük efor hızlı cevap verir.
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
                 # Model bir isteği reddederse API aynı isteği uygun bir yedek modelle tekrar dener.
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "image", "source": {
-                            "type": "base64",
-                            "media_type": content_type,
-                            "data": base64.standard_b64encode(image).decode(),
-                        }},
-                        {"type": "text", "text": build_prompt()},
-                    ],
-                }],
+                messages=[{"role": "user", "content": content}],
             )
         except anthropic.APITimeoutError as exc:
             raise VisionError("Yapay zekâ zamanında cevap vermedi.") from exc
@@ -134,16 +135,15 @@ class ClaudeVisionProvider(VisionProvider):
         except anthropic.RateLimitError as exc:
             raise VisionError("Yapay zekâ şu an çok yoğun, biraz sonra tekrar deneyin.") from exc
         except anthropic.BadRequestError as exc:
-            raise VisionError("Fotoğraf yapay zekâya gönderilemedi.") from exc
+            raise VisionError("İstek yapay zekâya gönderilemedi.") from exc
         except anthropic.APIStatusError as exc:
             raise VisionError("Yapay zekâ servisinde bir hata oluştu.") from exc
         except anthropic.APIConnectionError as exc:
             raise VisionError("Yapay zekâ servisine bağlanılamadı.") from exc
 
         if response.stop_reason == "refusal":
-            raise VisionError("Yapay zekâ bu fotoğrafı inceleyemedi.")
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        return parse_response(text)
+            raise VisionError("Yapay zekâ bu isteği yanıtlamadı.")
+        return next((b.text for b in response.content if b.type == "text"), "")
 
 
 class GeminiVisionProvider(VisionProvider):
@@ -151,25 +151,28 @@ class GeminiVisionProvider(VisionProvider):
 
     is_demo = False
 
-    def __init__(self, api_key: str, model: str, timeout_ms: int = 25_000):
+    def __init__(self, api_key: str, model: str, timeout: float = 25.0):
         if not api_key:
             raise VisionError("Yapay zekâ anahtarı (GEMINI_API_KEY) ayarlanmamış.")
         self.model = model
         self.client = genai.Client(
             api_key=api_key,
             http_options=genai_types.HttpOptions(
-                timeout=timeout_ms, retry_options=genai_types.HttpRetryOptions(attempts=1)
+                timeout=int(timeout * 1000), retry_options=genai_types.HttpRetryOptions(attempts=1)
             ),
         )
 
-    def recognize(self, image: bytes, content_type: str) -> dict[str, list[str]]:
+    def ask(self, prompt: str, schema: dict, image: bytes | None = None, content_type: str = "") -> str:
+        contents = [prompt]
+        if image is not None:
+            contents.insert(0, genai_types.Part.from_bytes(data=image, mime_type=content_type))
         try:
             response = self.client.models.generate_content(
                 model=self.model,
-                contents=[genai_types.Part.from_bytes(data=image, mime_type=content_type), build_prompt()],
+                contents=contents,
                 config=genai_types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    response_json_schema=response_schema(),
+                    response_json_schema=schema,
                 ),
             )
         except httpx.TimeoutException as exc:
@@ -179,7 +182,7 @@ class GeminiVisionProvider(VisionProvider):
                 raise VisionError("Ücretsiz kota doldu, biraz sonra tekrar deneyin.") from exc
             if exc.code in (400, 401, 403) and "API key" in str(exc):
                 raise VisionError("Yapay zekâ anahtarı geçersiz.") from exc
-            raise VisionError("Fotoğraf yapay zekâya gönderilemedi.") from exc
+            raise VisionError("İstek yapay zekâya gönderilemedi.") from exc
         except genai_errors.ServerError as exc:
             if exc.code in (503, 504):
                 raise VisionError("Yapay zekâ şu an çok yoğun, biraz sonra tekrar deneyin.") from exc
@@ -190,16 +193,16 @@ class GeminiVisionProvider(VisionProvider):
             raise VisionError("Yapay zekâ servisine bağlanılamadı.") from exc
 
         if not response.text:  # güvenlik filtresi vb. yüzünden boş cevap
-            raise VisionError("Yapay zekâ bu fotoğrafı inceleyemedi.")
-        return parse_response(response.text)
+            raise VisionError("Yapay zekâ bu isteği yanıtlamadı.")
+        return response.text
 
 
-def get_provider() -> VisionProvider:
+def get_provider(timeout: float = 25.0) -> VisionProvider:
     name = settings.vision_provider.lower()
     if name == "mock":
         return MockVisionProvider()
     if name == "gemini":
-        return GeminiVisionProvider(settings.gemini_api_key, settings.gemini_model)
+        return GeminiVisionProvider(settings.gemini_api_key, settings.gemini_model, timeout)
     if name == "claude":
-        return ClaudeVisionProvider(settings.anthropic_api_key)
+        return ClaudeVisionProvider(settings.anthropic_api_key, timeout)
     raise VisionError(f"Bilinmeyen yapay zekâ sağlayıcısı: {name}")

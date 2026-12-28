@@ -14,11 +14,13 @@ from ..ingredients_list import COMMON_INGREDIENTS, normalize
 from ..models import Ingredient, User
 from ..schemas import RecognitionOut
 from ..security import get_current_user
+from ..services.quota import count_ai_call
 from ..services.vision import VisionError, get_provider
 
 router = APIRouter(prefix="/api", tags=["ingredients"])
 
-ALLOWED_TYPES = {"image/jpeg", "image/png"}
+# İzin verilen türler ve dosyanın ilk baytları (uzantı/tür başlığı uydurulabilir).
+SIGNATURES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n"}
 
 
 @router.get("/ingredients/common", response_model=list[str])
@@ -30,20 +32,25 @@ def common_ingredients():
 def search_ingredients(q: str = Query(min_length=1, max_length=50), db: Session = Depends(get_db)):
     term = normalize(q)
     names = db.scalars(
-        select(Ingredient.name).where(Ingredient.name.contains(term)).order_by(Ingredient.name).limit(20)
+        select(Ingredient.name).where(Ingredient.name.contains(term, autoescape=True)).order_by(Ingredient.name).limit(20)
     ).all()
     return list(names)
 
 
 @router.post("/recognize", response_model=RecognitionOut)
-async def recognize(photo: UploadFile = File(...), user: User = Depends(get_current_user)):
-    if photo.content_type not in ALLOWED_TYPES:
+def recognize(photo: UploadFile = File(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # async değil: yapay zekâ çağrısı saniyeler sürer, async olsaydı bütün sunucu onu beklerdi.
+    signature = SIGNATURES.get(photo.content_type)
+    if signature is None:
         raise HTTPException(415, "Sadece JPEG veya PNG fotoğraf yükleyebilirsiniz.")
-    data = await photo.read(settings.max_upload_bytes + 1)
+    data = photo.file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(413, "Fotoğraf 10 MB'den büyük olamaz.")
     if not data:
         raise HTTPException(400, "Fotoğraf boş.")
+    if not signature.startswith(data[: len(signature)]):
+        raise HTTPException(415, "Bu dosya geçerli bir JPEG veya PNG fotoğraf değil.")
+    count_ai_call(db, user)
     # Fotoğraf kaydedilmez; sadece bellekte işlenir (plan: images are transient).
     try:
         provider = get_provider()

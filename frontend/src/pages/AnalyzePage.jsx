@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import { shrink } from "../photo.js";
 import { loadSelection, saveSelection } from "../selection.js";
+import Fridge from "../components/Fridge.jsx";
 import IngredientPicker from "../components/IngredientPicker.jsx";
-import Tag from "../components/Tag.jsx";
 
 export default function AnalyzePage() {
   const [common, setCommon] = useState([]);
@@ -29,73 +30,62 @@ export default function AnalyzePage() {
   });
 
   const onPhoto = async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
-    setError(""); setFound(null); setDemo(false); setBusy(true);
+    setError(""); setFound(null); setDemo(false); setUnsure([]); setBusy(true);
     setPreview(URL.createObjectURL(file));
     try {
-      const res = await api.recognize(file);
+      const res = await api.recognize(await shrink(file));
       setSelected((prev) => new Set([...prev, ...res.sure]));
       setUnsure(res.unsure);
       setFound(res.sure.length);
       setDemo(res.demo);
     } catch (err) {
       setError(err.message);
-    } finally { setBusy(false); e.target.value = ""; }
+    } finally { setBusy(false); input.value = ""; }
   };
 
   const findRecipes = () => navigate("/results", { state: { ingredients: [...selected] } });
 
   return (
-    <div className="space-y-5 pb-24">
-      <section className="bg-white p-5 rounded-2xl shadow-sm">
-        <h1 className="text-xl font-bold mb-1">Buzdolabında ne var?</h1>
-        <p className="text-sm text-slate-500 mb-4">Buzdolabının fotoğrafını çekin, malzemeleri biz bulalım. İsterseniz bu adımı atlayıp kendiniz seçin.</p>
-
-        <div className="flex items-center gap-4">
-          {preview && (
-            <div className="relative shrink-0">
-              <img src={preview} alt="Yüklenen fotoğraf" className="w-24 h-24 object-cover rounded-xl" />
-              {busy && <div className="absolute inset-0 bg-white/70 rounded-xl flex items-center justify-center"><div className="w-7 h-7 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" /></div>}
-            </div>
-          )}
-          <label className={`flex-1 text-center bg-emerald-600 text-white px-4 py-3 rounded-xl font-medium ${busy ? "opacity-60" : "cursor-pointer active:bg-emerald-700"}`}>
-            {busy ? "Fotoğraf inceleniyor…" : preview ? "📷 Başka fotoğraf" : "📷 Fotoğraf çek / yükle"}
-            <input type="file" accept="image/jpeg,image/png" className="hidden" onChange={onPhoto} disabled={busy} />
+    <div className="grid gap-8 pb-28 lg:grid-cols-[27rem_1fr] lg:gap-12">
+      <section className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <h1 className="text-4xl font-extrabold">Buzdolabında ne var?</h1>
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-sans text-base font-medium tracking-normal text-ink-soft">Seçili malzemeler ({selected.size})</h2>
+          {selected.size > 0 && <button onClick={() => { setSelected(new Set()); setUnsure([]); }} className="py-1 text-sm font-medium underline underline-offset-4">Temizle</button>}
+        </div>
+        <Fridge items={[...selected]} photo={preview} busy={busy} onRemove={toggle}>
+          <label className={`btn-primary w-full py-3.5 text-lg focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-ink ${busy ? "opacity-60" : "cursor-pointer"}`}>
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="4" />
+            </svg>
+            {busy ? "İnceleniyor…" : preview ? "Başka fotoğraf çek" : "Dolabın fotoğrafını çek"}
+            <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={onPhoto} disabled={busy} />
           </label>
-        </div>
-
-        {found !== null && !demo && (
-          <p className="text-sm text-emerald-700 mt-3">
-            {found > 0 ? `${found} malzeme bulundu ve seçildi. Yanlış olanlara dokunup çıkarabilirsiniz.` : "Fotoğrafta tanıdık bir malzeme bulamadık. Aşağıdan seçebilirsiniz."}
-          </p>
-        )}
-        {demo && (
-          <p className="text-sm bg-amber-50 border border-amber-300 text-amber-800 rounded-lg p-3 mt-3">
-            ⚠️ <b>Demo modu:</b> fotoğraf gerçekten incelenmedi, örnek malzemeler eklendi. Gerçek tanıma için backend'de
-            <code className="mx-1">VISION_PROVIDER=claude</code>ve bir API anahtarı ayarlanmalı.
-          </p>
-        )}
-        {error && <p className="text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mt-3">{error}</p>}
-      </section>
-
-      <section className="bg-white p-5 rounded-2xl shadow-sm">
-        <div className="flex items-center mb-2">
-          <h2 className="font-semibold flex-1">Seçili malzemeler ({selected.size})</h2>
-          {selected.size > 0 && <button onClick={() => { setSelected(new Set()); setUnsure([]); }} className="text-sm text-slate-500 underline">Temizle</button>}
-        </div>
-        <div className="flex flex-wrap gap-2 min-h-8">
-          {selected.size === 0 && <span className="text-sm text-slate-400">Henüz seçilmedi.</span>}
-          {[...selected].map((i) => <Tag key={i} label={i} selected onClick={() => toggle(i)} />)}
+        </Fridge>
+        <div aria-live="polite" className="space-y-3">
+          {found !== null && !demo && (
+            <p className="notice bg-herb-light text-herb">
+              {found > 0 ? `${found} malzeme bulundu ve raflara eklendi. Yanlış olana dokunup çıkarın.` : "Fotoğrafta tanıdık bir malzeme bulamadık. Listeden seçebilirsiniz."}
+            </p>
+          )}
+          {demo && (
+            <p className="notice bg-lamp-light text-lamp-dark">
+              <b>Demo modu:</b> fotoğraf gerçekten incelenmedi, örnek malzemeler eklendi. Gerçek tanıma için sunucuda
+              <code className="mx-1">VISION_PROVIDER=gemini</code>ve bir API anahtarı ayarlanmalı.
+            </p>
+          )}
+          {error && <p role="alert" className="notice bg-tomato-light text-tomato-dark">{error}</p>}
         </div>
       </section>
 
-      <section className="bg-white p-5 rounded-2xl shadow-sm">
-        <IngredientPicker common={common} unsure={unsure} selected={selected} onToggle={toggle} />
-      </section>
+      <IngredientPicker common={common} unsure={unsure} selected={selected} onToggle={toggle} />
 
-      <div className="fixed bottom-0 inset-x-0 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent pt-6 pb-4 px-4">
-        <button onClick={findRecipes} disabled={selected.size === 0} className="block w-full max-w-4xl mx-auto bg-emerald-600 text-white rounded-xl py-3.5 text-lg font-semibold shadow-lg disabled:opacity-40 active:bg-emerald-700">
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-glass/70 bg-enamel px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-3">
+        <button onClick={findRecipes} disabled={selected.size === 0 || busy}
+          className="btn mx-auto flex w-full max-w-xl bg-ink py-3.5 text-lg text-white hover:bg-black">
           {selected.size === 0 ? "Malzeme seçin" : `${selected.size} malzemeyle tarif bul`}
         </button>
       </div>

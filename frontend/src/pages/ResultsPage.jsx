@@ -1,18 +1,37 @@
-// Tarif önerileri. Sahibi: Ahmet İlker (arayüz) + İdil (eşleştirme).
+// Tarif önerileri: en iyi eşleşme büyük kartta. Sahibi: Ahmet İlker (arayüz) + İdil (eşleştirme).
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { api } from "../api.js";
+import RecipePhoto from "../components/RecipePhoto.jsx";
 import { tr } from "../labels.js";
 import { loadSelection } from "../selection.js";
-
-// TheMealDB görsellerinin küçük boyu var; mobilde daha hızlı yüklenir.
-const thumb = (url) => (url.includes("themealdb.com") ? `${url}/small` : url);
 
 const FILTERS = [
   { label: "Tümü", max: Infinity },
   { label: "En çok 2 eksik", max: 2 },
   { label: "Eksiksiz", max: 0 },
 ];
+
+function RecipeCard({ r, big }) {
+  const total = r.matched.length + r.missing.length;
+  return (
+    <Link to={`/recipes/${r.id}`}
+      className={`group flex overflow-hidden rounded-3xl bg-enamel transition hover:shadow-xl ${big ? "flex-col sm:col-span-2 md:flex-row lg:col-span-3" : "sm:flex-col"}`}>
+      <RecipePhoto recipe={r} small={!big} className={big ? "h-60 w-full md:h-80 md:w-1/2" : "w-32 shrink-0 self-stretch sm:h-44 sm:w-full"} />
+      <div className={`min-w-0 flex-1 ${big ? "p-5 sm:p-8 md:self-center" : "p-4"}`}>
+        {big && <p className="mb-2 font-medium text-tomato">Dolabınıza en uygun tarif</p>}
+        <h2 className={`leading-tight group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4 ${big ? "text-3xl sm:text-4xl" : "text-lg"}`}>{r.title}</h2>
+        <p className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold ${r.missing.length ? "bg-ice" : "bg-herb text-white"}`}>
+          {r.missing.length ? `${total} malzemeden ${r.matched.length} tanesi var` : "Hepsi var!"}
+        </p>
+        <p className={`mt-2 text-sm text-herb ${big ? "sm:text-base" : "line-clamp-2"}`}>✓ {r.matched.map(tr).join(", ")}</p>
+        {r.missing.length > 0 && (
+          <p className={`mt-0.5 text-sm text-ink-soft ${big ? "sm:text-base" : "line-clamp-2"}`}><b className="font-semibold">Eksik:</b> {r.missing.map(tr).join(", ")}</p>
+        )}
+      </div>
+    </Link>
+  );
+}
 
 export default function ResultsPage() {
   const ingredients = useLocation().state?.ingredients ?? loadSelection();
@@ -26,47 +45,44 @@ export default function ResultsPage() {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ingredients.length) return <Navigate to="/" replace />;
-  if (error) return <p className="text-red-600">{error}</p>;
-  if (recipes === null) return <p className="text-slate-500">Tarifler aranıyor…</p>;
-  if (recipes.length === 0)
-    return <p>Bu malzemelerle eşleşen tarif bulamadık. <Link to="/" className="text-emerald-700 underline">Malzeme ekleyin</Link>.</p>;
+  if (error) return <p role="alert" className="notice bg-tomato-light text-tomato-dark">{error}</p>;
+  if (recipes?.length === 0)
+    return (
+      <div className="panel mx-auto max-w-lg text-center">
+        <p className="mb-4 text-lg">Bu malzemelerle eşleşen tarif bulamadık.</p>
+        <Link to="/" className="btn-primary">Malzeme ekleyin</Link>
+      </div>
+    );
 
-  const shown = recipes.filter((r) => r.missing.length <= filter.max);
+  const shown = recipes?.filter((r) => r.missing.length <= filter.max);
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3">
-        <Link to="/" className="text-emerald-700 text-sm">← Malzemeler</Link>
-        <h1 className="text-xl font-bold">Önerilen tarifler</h1>
+    <div className="space-y-5">
+      <div>
+        <Link to="/" className="font-medium text-ink-soft hover:text-ink">← Malzemelere dön</Link>
+        <h1 className="mt-3 text-4xl font-extrabold">Önerilen tarifler</h1>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {FILTERS.map((f) => (
-          <button key={f.label} onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-full text-sm border whitespace-nowrap ${f === filter ? "bg-slate-800 text-white border-slate-800" : "bg-white border-slate-300"}`}>
-            {f.label} ({recipes.filter((r) => r.missing.length <= f.max).length})
-          </button>
-        ))}
-      </div>
-      {shown.length === 0 && <p className="text-slate-500 text-sm">Bu filtrede tarif yok.</p>}
-      {shown.map((r) => (
-        <Link key={r.id} to={`/recipes/${r.id}`} className="flex gap-3 bg-white p-3 rounded-2xl shadow-sm active:ring-2 hover:ring-2 ring-emerald-300">
-          {r.image_url
-            ? <img src={thumb(r.image_url)} alt="" loading="lazy" className="w-24 h-24 object-cover rounded-xl shrink-0" />
-            : <div className="w-24 h-24 rounded-xl bg-emerald-50 flex items-center justify-center text-3xl shrink-0">🍳</div>}
-          <div className="min-w-0 flex-1">
-            <h2 className="font-semibold leading-tight">{r.title}</h2>
-            <div className="flex items-center gap-2 mt-1.5">
-              <div className="h-1.5 flex-1 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500" style={{ width: `${Math.round(r.score * 100)}%` }} />
-              </div>
-              <span className="text-xs text-slate-500">{r.matched.length}/{r.matched.length + r.missing.length}</span>
-            </div>
-            <p className="text-sm text-emerald-700 mt-1 line-clamp-1">✓ {r.matched.map(tr).join(", ")}</p>
-            {r.missing.length > 0
-              ? <p className="text-sm text-red-600 line-clamp-2">Eksik: {r.missing.map(tr).join(", ")}</p>
-              : <p className="text-sm text-emerald-700 font-medium">Hepsi var!</p>}
+      {!recipes ? (
+        <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <span className="sr-only">Tarifler aranıyor…</span>
+          <div className="h-80 animate-pulse rounded-3xl bg-enamel sm:col-span-2 lg:col-span-3" />
+          {[1, 2, 3].map((i) => <div key={i} className="h-40 animate-pulse rounded-3xl bg-enamel sm:h-72" />)}
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {FILTERS.map((f) => (
+              <button key={f.label} onClick={() => setFilter(f)} aria-pressed={f === filter}
+                className={`min-h-[2.6rem] whitespace-nowrap rounded-full px-4 text-[.95rem] font-medium ${f === filter ? "bg-ink text-white" : "bg-enamel hover:bg-white"}`}>
+                {f.label} ({recipes.filter((r) => r.missing.length <= f.max).length})
+              </button>
+            ))}
           </div>
-        </Link>
-      ))}
+          {shown.length === 0 && <p className="text-ink-soft">Bu filtreye uyan tarif yok. “Tümü”nü seçin ya da dolaba birkaç malzeme daha ekleyin.</p>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {shown.map((r, i) => <RecipeCard key={r.id} r={r} big={i === 0} />)}
+          </div>
+        </>
+      )}
     </div>
   );
 }

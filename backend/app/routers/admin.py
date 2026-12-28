@@ -1,14 +1,28 @@
 """Admin tarif yönetimi. Sahibi: İdil (WBS-6.1). Sadece is_admin=True kullanıcılar."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Recipe
-from ..schemas import RecipeDetail, RecipeIn
+from ..models import Recipe, RecipeTranslation
+from ..schemas import RecipeDetail, RecipeIn, RecipeSummary
 from ..security import require_admin
 from ..services.recipes import apply_recipe_data, to_detail
 
 router = APIRouter(prefix="/api/admin/recipes", tags=["admin"], dependencies=[Depends(require_admin)])
+
+
+@router.get("", response_model=list[RecipeSummary])
+def list_recipes(q: str = Query("", max_length=100), db: Session = Depends(get_db)):
+    """En yeni 50 tarif; q verilirse adında geçenler."""
+    query = select(Recipe).outerjoin(RecipeTranslation, RecipeTranslation.recipe_id == Recipe.id)
+    if q.strip():
+        term = q.strip()
+        query = query.where(or_(
+            Recipe.title.icontains(term, autoescape=True), RecipeTranslation.title.icontains(term, autoescape=True)
+        ))
+    recipes = db.scalars(query.order_by(Recipe.id.desc()).limit(50)).all()
+    return [RecipeSummary(id=r.id, title=r.display_title, image_url=r.image_url) for r in recipes]
 
 
 @router.post("", response_model=RecipeDetail, status_code=201)

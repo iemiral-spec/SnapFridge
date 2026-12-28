@@ -2,6 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..ingredients_list import COMMON_INGREDIENTS, canonical, normalize
 from ..models import Ingredient, Recipe, RecipeIngredient
 from ..schemas import RecipeDetail, RecipeIngredientOut, RecipeIn
@@ -28,26 +29,35 @@ def apply_recipe_data(db: Session, recipe: Recipe, data: RecipeIn) -> Recipe:
     recipe.instructions = data.instructions
     recipe.image_url = data.image_url
     recipe.ingredients.clear()
+    recipe.translation = None  # metin değişti, eski çeviri geçersiz
     db.flush()
-    seen: set[int] = set()
+    seen: dict[int, RecipeIngredient] = {}
     for item in data.ingredients:
         ing = get_or_create_ingredient(db, item.name)
-        if ing.id in seen:
-            continue
-        seen.add(ing.id)
         label = normalize(item.label or item.name)
-        recipe.ingredients.append(
-            RecipeIngredient(ingredient=ing, measure=item.measure, label=label if label != ing.name else "")
-        )
+        if ing.id in seen:  # "egg yolks" + "egg white" -> tek "egg" satırı, iki ölçü de görünür
+            row = seen[ing.id]
+            row.label = f"{row.label or ing.name} + {label}"[:100]
+            row.measure = " + ".join(m for m in (row.measure, item.measure) if m)[:100]
+            continue
+        row = RecipeIngredient(ingredient=ing, measure=item.measure, label=label if label != ing.name else "")
+        seen[ing.id] = row
+        recipe.ingredients.append(row)
     return recipe
 
 
 def to_detail(recipe: Recipe) -> RecipeDetail:
+    tr = recipe.translation
+    measures = tr.measures if tr else [ri.measure for ri in recipe.ingredients]
     return RecipeDetail(
         id=recipe.id,
-        title=recipe.title,
+        title=recipe.display_title,
         image_url=recipe.image_url,
-        instructions=recipe.instructions,
+        instructions=tr.instructions if tr else recipe.instructions,
         source=recipe.source,
-        ingredients=[RecipeIngredientOut(name=ri.ingredient.name, measure=ri.measure, label=ri.label) for ri in recipe.ingredients],
+        ingredients=[
+            RecipeIngredientOut.model_construct(name=canonical(ri.ingredient.name), measure=m, label=ri.label)
+            for ri, m in zip(recipe.ingredients, measures)
+        ],
+        can_translate=tr is None and recipe.source == "themealdb" and settings.vision_provider.lower() != "mock",
     )

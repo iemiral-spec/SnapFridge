@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash"
     anthropic_api_key: str = ""
     cors_origins: str = "http://localhost:5173"
+    # Kayıt herkese açık: tek kullanıcı ücretsiz yapay zekâ kotasını bitiremesin (son 24 saat).
+    daily_ai_limit: int = 30
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB (plan: NFR Security)
 
 

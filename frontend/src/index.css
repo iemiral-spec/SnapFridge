@@ -1,3 +1,43 @@
+@import "@fontsource-variable/gabarito";
+@import "@fontsource-variable/onest";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body { @apply bg-ice text-ink font-sans antialiased; }
+  h1, h2, h3 { @apply font-display font-bold tracking-tight; text-wrap: balance; }
+  :focus-visible { @apply outline outline-[3px] outline-offset-2 outline-ink; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:active:scale-100; }
+  .btn-primary { @apply btn bg-tomato text-white hover:bg-tomato-dark; }
+  .btn-quiet { @apply btn bg-enamel text-ink ring-1 ring-inset ring-glass hover:bg-white; }
+  .field { @apply w-full rounded-xl border border-glass bg-white px-4 py-3 text-ink placeholder:text-ink-soft/70; }
+  .panel { @apply rounded-3xl bg-enamel p-5 sm:p-6; }
+  .notice { @apply rounded-2xl px-4 py-3 text-sm; }
+
+  /* Açık buzdolabı: emaye çerçeve, tepede lamba, cam raflar. */
+  .fridge { @apply relative overflow-hidden rounded-[2.25rem] border-[10px] border-enamel; box-shadow: 0 1px 0 #fff, 0 18px 40px -18px rgb(20 48 43 / .35); }
+  .fridge-inside { background: radial-gradient(75% 170px at 50% 0, #ffe9ac 0, transparent 100%), linear-gradient(#f4faf9, #d3e3e0); }
+  .fridge-lamp { @apply mx-auto h-2.5 w-24 rounded-b-xl bg-white; box-shadow: 0 0 26px 10px rgb(255 214 105 / .75); }
+  .shelf { @apply relative flex h-[6.25rem] flex-col items-center justify-end pb-3; }
+  .shelf::after { content: ""; @apply absolute inset-x-0 bottom-0 h-[5px]; background: linear-gradient(#ffffffd9, #a9c8c3); box-shadow: 0 7px 9px -4px rgb(20 48 43 / .22); }
+
+  /* Kapalı kapak (giriş ekranı) */
+  .door { @apply relative rounded-[2.25rem]; background: linear-gradient(100deg, #fff 0, #f3f8f7 55%, #dfeae8 100%); box-shadow: inset 0 0 0 1px #fff, 0 24px 60px -24px rgb(20 48 43 / .45); }
+  .note { @apply bg-lamp-light; box-shadow: 0 14px 24px -14px rgb(20 48 43 / .4); }
+  .magnet { @apply grid place-items-center rounded-full bg-tomato text-lg; box-shadow: 0 4px 7px -2px rgb(20 48 43 / .5), inset 0 2px 2px rgb(255 255 255 / .35); }
+}
+
+@keyframes drop { from { opacity: 0; transform: translateY(-26px) scale(.9); } 70% { transform: translateY(2px); } }
+@keyframes scan { from { top: -12%; } to { top: 100%; } }
+.drop { animation: drop .42s cubic-bezier(.3, .9, .4, 1) backwards; }
+.scan { animation: scan 1.7s ease-in-out infinite alternate; }
+
+dialog::backdrop { background: rgb(20 48 43 / .6); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

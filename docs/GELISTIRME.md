@@ -17,7 +17,9 @@ Bu dosya kod iskeletini, nasıl çalıştırılacağını ve **hangi parçanın 
 | Yapay zekâ ile tanıma | Google Gemini (ücretsiz anahtar) ya da Claude (ücretli) ile çalışıyor. Anahtar yoksa `mock` kullanılır, arayüz "Demo modu" uyarısı gösterir |
 | Tarif eşleştirme (puan = tutan malzeme − eksik/2, eksikler gösterilir) | Çalışıyor, testli |
 | Favoriler | Çalışıyor, testli |
-| Admin tarif ekle/düzenle/sil (API) | Çalışıyor, testli. **Admin sayfası (arayüz) yok** |
+| Admin tarif ekle/düzenle/sil | Çalışıyor, testli. Arayüz: `/admin` (menüde "Yönetim", yalnızca admin görür) |
+| Türkçe tarif | Tarif sayfasındaki "Türkçeye çevir" düğmesi çevirir ve kaydeder. Hepsini birden çevirmek için `scripts.translate_recipes`. Gemini ya da Claude anahtarı gerekir |
+| Yapay zekâ sınırı | Kullanıcı başına 24 saatte 30 çağrı (`DAILY_AI_LIMIT`) |
 | TheMealDB içe aktarma betiği | Çalışıyor: 790 tarif, resimleriyle |
 | React arayüzü (giriş, malzeme seçimi, sonuçlar, detay, favoriler) | Çalışıyor |
 | GitHub Actions CI, Render ayar dosyası | Taslak, ilk çalıştırmada kontrol edilmeli |
@@ -36,10 +38,8 @@ Bu dosya kod iskeletini, nasıl çalıştırılacağını ve **hangi parçanın 
 
 1. **Talha:** Gemini/Claude sağlayıcılarını (`vision.py`) gözden geçir, farklı buzdolabı fotoğraflarıyla dene. Prompt'u iyileştir.
 2. **İdil:** `ALIASES` tablosunu genişlet (sık geçen ama eşlenmeyen adlar). TheMealDB lisans/atıf şartını rapora yaz.
-3. **İdil:** Admin arayüz sayfası (`/admin`).
-4. **Umut:** Render'a ilk deploy; CI'ın yeşil olduğunu kontrol et.
-5. **Ahmet İlker:** Arayüzü güzelleştir, mobil görünümü kontrol et.
-6. Şema değişmeye başlayınca Alembic migration'a geçin (şu an tablolar uygulama açılınca otomatik kuruluyor).
+3. **Talha:** "Türkçeye çevir" düğmesini gerçek anahtarla dene, birkaç çeviriyi oku.
+4. Şema değişmeye başlayınca Alembic migration'a geçin (şu an tablolar uygulama açılınca otomatik kuruluyor; yeni tablo eklemek sorunsuz, var olan tabloya sütun eklemek değil).
 
 ## Çalıştırma (yerel)
 
@@ -50,6 +50,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements-dev.txt
 python -m scripts.seed_sample        # 8 örnek tarif (SQLite: snapfridge.db)
 python -m scripts.import_themealdb   # 790 gerçek tarif (internet gerekir, ~5 sn)
+python -m scripts.translate_recipes  # isteğe bağlı: tarifleri Türkçeye çevirir (yapay zekâ anahtarı gerekir)
 uvicorn app.main:app --reload        # http://localhost:8000/docs
 pytest -q                            # testler
 ```
@@ -81,6 +82,7 @@ npm run dev -- --host                # telefondan denemek için: aynı Wi-Fi'de 
 | POST | `/api/recipes/match` | Hayır | `{ingredients: [...]}` → sıralı tarifler, eksikler |
 | GET | `/api/recipes/{id}` | Hayır | Tarif detayı |
 | GET/PUT/DELETE | `/api/favorites[/{id}]` | Evet | Favoriler |
-| POST/PUT/DELETE | `/api/admin/recipes[/{id}]` | Admin | Tarif yönetimi |
+| POST | `/api/recipes/{id}/translate` | Evet | Tarifi Türkçeye çevirir ve kaydeder |
+| GET/POST/PUT/DELETE | `/api/admin/recipes[/{id}]` | Admin | Tarif yönetimi (GET: `?q=` ile arama) |
 
 Ayrıntılı ve denenebilir liste: backend çalışırken `http://localhost:8000/docs`.

@@ -29,9 +29,9 @@ class MatchIn(BaseModel):
 
 
 class RecipeIngredientOut(BaseModel):
-    name: str
-    measure: str = ""
-    label: str = ""  # tarifte yazdığı gibi; boşsa name kullanılır
+    name: str = Field(min_length=1, max_length=100)
+    measure: str = Field("", max_length=100)
+    label: str = Field("", max_length=100)  # tarifte yazdığı gibi; boşsa name kullanılır
 
 
 class RecipeSummary(BaseModel):
@@ -50,10 +50,11 @@ class RecipeDetail(RecipeSummary):
     instructions: str
     source: str
     ingredients: list[RecipeIngredientOut]
+    can_translate: bool = False  # Türkçesi yok ama gerçek bir yapay zekâ sağlayıcısı bağlı
 
 
 class RecipeIn(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     instructions: str = ""
-    image_url: str | None = None
+    image_url: str | None = Field(None, max_length=500)
     ingredients: list[RecipeIngredientOut] = Field(min_length=1)

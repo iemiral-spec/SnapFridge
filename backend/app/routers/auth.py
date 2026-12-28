@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -19,7 +20,11 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
         raise HTTPException(409, "Bu e-posta zaten kayıtlı.")
     user = User(email=email, password_hash=hash_password(body.password))
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # aynı anda iki kayıt isteği
+        db.rollback()
+        raise HTTPException(409, "Bu e-posta zaten kayıtlı.")
     return UserOut(id=user.id, email=user.email, is_admin=user.is_admin)
 
 
