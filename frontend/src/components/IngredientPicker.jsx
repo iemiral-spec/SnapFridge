@@ -2,7 +2,7 @@
 // Sahibi: Ahmet İlker (WBS-4.2).
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { searchTr } from "../labels.js";
+import { searchTr, tr } from "../labels.js";
 import Tag from "./Tag.jsx";
 
 export default function IngredientPicker({ common, unsure, selected, onToggle }) {
@@ -15,9 +15,14 @@ export default function IngredientPicker({ common, unsure, selected, onToggle })
     const t = setTimeout(() => {
       // Türkçe karşılıklar (ör. "pancar") + veritabanındaki İngilizce adlar (ör. "tahini")
       const local = searchTr(q);
+      // Aynı Türkçe ad iki kez görünmesin ("un" gibi)
+      const uniq = (list) => {
+        const seen = new Set();
+        return list.filter((n) => !seen.has(tr(n)) && seen.add(tr(n)));
+      };
       api.searchIngredients(q)
-        .then((remote) => setResults([...new Set([...local, ...remote])].slice(0, 30)))
-        .catch(() => setResults(local));
+        .then((remote) => setResults(uniq([...local, ...remote]).slice(0, 30)))
+        .catch(() => setResults(uniq(local).slice(0, 30)));
     }, 250);
     return () => clearTimeout(t);
   }, [query]);
