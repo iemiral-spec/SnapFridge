@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
-import { tr } from "../labels.js";
+import { tr, trMeasure } from "../labels.js";
 import { loadSelection } from "../selection.js";
 
 const STAPLES = new Set(["salt", "water", "black pepper", "oil", "vegetable oil"]);
@@ -58,10 +58,13 @@ export default function RecipePage() {
                 <li key={i.name} className="flex items-center gap-3 py-2">
                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${ok ? "bg-emerald-100 text-emerald-700" : "bg-red-50 text-red-500"}`}>{ok ? "✓" : "✗"}</span>
                   <span className="flex-1">
-                    {tr(i.name) !== i.name ? tr(i.name) : i.label || i.name}
-                    {i.label && tr(i.name) !== i.name && <span className="text-slate-400 text-sm"> ({i.label})</span>}
+                    {tr(i.name)}
+                    {/* Tarifteki özel yazım (ör. "tavuk göğsü"), Türkçesi varsa ve addan farklıysa */}
+                    {i.label && tr(i.label) !== i.label && tr(i.label) !== tr(i.name) && (
+                      <span className="text-slate-400 text-sm"> ({tr(i.label)})</span>
+                    )}
                   </span>
-                  <span className="text-sm text-slate-500 text-right">{i.measure}</span>
+                  <span className="text-sm text-slate-500 text-right">{trMeasure(i.measure)}</span>
                 </li>
               );
             })}
