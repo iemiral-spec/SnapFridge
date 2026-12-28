@@ -141,7 +141,9 @@ def st09(p):
     p.evaluate(f"fetch('/api/favorites/{rid}',{{method:'PUT',headers:{{Authorization:'Bearer '+localStorage.getItem('token')}}}})")
     p.goto(BASE + "/favorites")
     expect(p.get_by_role("heading", name="Favorilerim")).to_be_visible()
-    n = p.get_by_role("button").filter(has_text="Kaldır").count() + p.get_by_role("button", name="Sil").count()
+    main = p.locator("main")
+    n = sum(main.get_by_role("button", name=t, exact=True).count() for t in ("Kaldır", "Sil", "Favorilerden çıkar"))
+    n += main.get_by_role("button").filter(has_text="Kaldır").count()
     assert n > 0, "no remove button on the Favorites page (gap G-02)"
     return "Remove button found."
 
@@ -166,6 +168,7 @@ def st12(p):
     q = ctx.new_page()
     q.goto(BROKEN + "/login")
     q.evaluate(f"localStorage.setItem('token', '{token}')")
+    q.evaluate("localStorage.setItem('snapfridge:guide-done', '1')")  # guide is tested in ST-17 ... ST-19
     q.goto(BROKEN + "/")
     q.locator("input[type=file]").set_input_files(PHOTO)
     expect(q.get_by_text("Malzemeleri listeden elle seçebilirsiniz.")).to_be_visible()
@@ -225,6 +228,101 @@ def st16(p):
     return "Photo → selection → results → detail completed in one continuous flow."
 
 
+GUIDE = "snapfridge:guide-done"
+
+
+def dialog(p):
+    return p.get_by_role("dialog")
+
+
+def st17(p):
+    # Continues right after ST-01: first visit of a new user to UI-03.
+    expect(dialog(p)).to_be_visible()
+    expect(dialog(p)).to_contain_text("1/3")
+    p.get_by_role("button", name="İleri").click()
+    expect(dialog(p)).to_contain_text("2/3")
+    p.get_by_role("button", name="Geri").click()
+    expect(dialog(p)).to_contain_text("1/3")
+    p.get_by_role("button", name="İleri").click()
+    p.get_by_role("button", name="İleri").click()
+    expect(dialog(p)).to_contain_text("3/3")
+    p.get_by_role("button", name="Başla").click()
+    expect(dialog(p)).to_have_count(0)
+    assert p.evaluate(f"localStorage.getItem('{GUIDE}')") == "1"
+    return "Guide opened on the first visit (1/3), İleri/Geri moved between cards, Başla on 3/3 closed it and stored the 'done' flag."
+
+
+def st18(p):
+    p.evaluate(f"localStorage.removeItem('{GUIDE}')")
+    p.reload()
+    expect(dialog(p)).to_contain_text("1/3")
+    p.get_by_role("button", name="Atla").click()
+    expect(dialog(p)).to_have_count(0)
+    p.reload()
+    p.wait_for_load_state("networkidle")
+    time.sleep(0.5)
+    assert dialog(p).count() == 0, "guide shown again after Skip + reload"
+    return "Atla on card 1 closed the guide; after reloading UI-03 it did not open again."
+
+
+def st19(p):
+    p.get_by_role("button", name="Nasıl kullanılır?").click()
+    expect(dialog(p)).to_contain_text("1/3")
+    p.get_by_role("button", name="Atla").click()
+    p.goto(BASE + "/favorites")
+    p.get_by_role("button", name="Nasıl kullanılır?").click()
+    expect(dialog(p)).to_contain_text("1/3")
+    expect(p).to_have_url(BASE + "/")
+    p.get_by_role("button", name="Atla").click()
+    token = p.evaluate("localStorage.getItem('token')")
+    ctx = p.context.browser.new_context(viewport={"width": 412, "height": 915})
+    q = ctx.new_page()
+    q.goto(BASE + "/login")
+    q.evaluate(f"localStorage.setItem('token', '{token}')")
+    q.goto(BASE + "/")
+    expect(q.get_by_role("dialog")).to_contain_text("1/3")
+    ctx.close()
+    return ("(?) reopened the guide at 1/3 on UI-03 and from /favorites (moved to /); "
+            "a new browser (empty storage) showed the guide again on its first visit.")
+
+
+ENGLISH = ["egg", "milk", "tomato", "onion", "bell pepper", "olive oil", "cheese", "butter", "salt", "lentils"]
+
+
+def _english_words(text):
+    import re
+    low = text.lower()
+    return sorted({w for w in ENGLISH if re.search(rf"(?<![a-zçğıöşü]){re.escape(w)}(?![a-zçğıöşü])", low)})
+
+
+def st20(p):
+    found = {}
+    p.goto(BASE + "/")
+    p.evaluate("sessionStorage.clear()")
+    p.reload()
+    p.wait_for_load_state("networkidle")
+    found["UI-03 tags"] = _english_words(p.locator("main").inner_text())
+    p.get_by_placeholder("ör. pancar, tahini, kekik…").fill("domat")
+    expect(p.get_by_role("button", name="domates", exact=True).first).to_be_visible()
+    found["UI-06 search"] = _english_words(p.locator("main").inner_text())
+    for name in ("yumurta", "domates", "soğan"):
+        p.get_by_role("button", name=name, exact=True).first.click()
+    p.get_by_role("button", name="3 malzemeyle tarif bul").click()
+    expect(p.get_by_role("heading", name="Önerilen tarifler")).to_be_visible()
+    # Only the ingredient lines (✓ matched / Eksik: missing); recipe titles stay English (G-07).
+    lines = p.locator("main a p").all_inner_texts()
+    found["UI-07 results"] = _english_words("\n".join(lines))
+    p.get_by_role("link").filter(has_text="Menemen").first.click()
+    expect(p.get_by_role("heading", name="Malzemeler")).to_be_visible()
+    ing = p.locator("article ul").inner_text()
+    found["UI-08 ingredients"] = _english_words(ing)
+    bad = {k: v for k, v in found.items() if v}
+    assert not bad, f"English ingredient names visible: {bad}"
+    assert "yumurta" in ing.lower() and "domates" in ing.lower()
+    return ("No English ingredient name on UI-03, UI-06 (search 'domat' → domates), UI-07 or UI-08; "
+            "detail list shows e.g. yumurta, domates. Recipe instructions stay English (G-07).")
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -232,7 +330,10 @@ def main():
         page = ctx.new_page()
         page.set_default_timeout(8000)
         cases = [
-            ("ST-01", "Register through the UI", st01), ("ST-02", "Log out and log in again", st02),
+            ("ST-01", "Register through the UI", st01),
+            ("ST-17", "First-use guide on first visit", st17), ("ST-18", "Skip the guide", st18),
+            ("ST-19", "Reopen the guide; new browser", st19),
+            ("ST-02", "Log out and log in again", st02),
             ("ST-03", "Wrong password message", st03), ("ST-04", "Photo analysis with demo provider", st04),
             ("ST-05", "Correct the selection and search", st05), ("ST-06", "Ranked recipe results", st06),
             ("ST-07", "Recipe details", st07), ("ST-08", "Add and remove a favorite", st08),
@@ -240,6 +341,7 @@ def main():
             ("ST-11", "Unknown recipe ID", st11), ("ST-12", "AI failure keeps manual selection", st12),
             ("ST-13", "Admin page", st13), ("ST-14", "Mobile and desktop widths", st14),
             ("ST-15", "Alternative text of recipe images", st15), ("ST-16", "End-to-end photo to recipe", st16),
+            ("ST-20", "Turkish ingredient names", st20),
         ]
         # ST-15 needs a recipe with an image (admin API, admin promoted with scripts.make_admin before the run).
         admin = httpx.post(BASE + "/api/auth/login", data={"username": "admin@snapfridge.test", "password": PW}).json()
